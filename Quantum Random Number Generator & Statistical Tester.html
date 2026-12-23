@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quantum Random Number Generator &amp; Statistical Tester</title>
+<meta name="claude:search" content="Interactive explainer and demo for a quantum random number generator (QRNG). Simulates Hadamard-gate coin flips in the browser, adds hardware noise, runs entropy, chi-square and runs tests, and fixes bias with a Von Neumann extractor. Also shows real Qiskit benchmark results and generates dice rolls and hex keys.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f8fb;--fg:#161a23;--muted:#5b6475;--card:#fff;--line:#dfe3ec;--accent:#5b4bdb;--good:#17803d;--bad:#c62828;--bar:#5b4bdb;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1220;--fg:#eceef6;--muted:#9aa3b8;--card:#171b2e;--line:#2a3050;--accent:#8c7dff;--good:#4cd07d;--bad:#ff6b6b;--bar:#8c7dff}}
+:root[data-theme="dark"]{--bg:#0f1220;--fg:#eceef6;--muted:#9aa3b8;--card:#171b2e;--line:#2a3050;--accent:#8c7dff;--good:#4cd07d;--bad:#ff6b6b;--bar:#8c7dff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 18px 64px}
+h1{font-size:clamp(1.7rem,4.5vw,2.6rem);line-height:1.15;margin:.2em 0}
+h2{margin:1.8em 0 .5em;font-size:1.35rem}
+.lede{color:var(--muted);max-width:62ch}
+.tag{display:inline-block;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.steps{counter-reset:s;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));padding:0;list-style:none}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.steps li::before{content:counter(s);display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:.85rem;margin-bottom:6px}
+.steps b{display:block}
+label{display:block;font-size:.9rem;color:var(--muted);margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.val{color:var(--fg);font-weight:700}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 18px;background:var(--accent);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.pass{color:var(--good);font-weight:700}.fail{color:var(--bad);font-weight:700}
+.hist{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.hist svg{width:100%;height:auto;display:block}
+.hist figcaption{font-size:.85rem;color:var(--muted);margin-top:2px}
+.out{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;min-height:2.6em}
+.note{border-left:4px solid var(--accent);padding:6px 14px;color:var(--muted);margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bars{display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px}
+.bars div{flex:1;background:var(--bar);border-radius:4px 4px 0 0;position:relative;min-height:2px}
+.bars span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:.78rem;color:var(--muted)}
+code{background:var(--bg);padding:1px 5px;border-radius:5px;font-size:.9em}
+footer{color:var(--muted);font-size:.85rem;margin-top:40px}
+</style>
+</head>
+<body>
+<main>
+<span class="tag">Project 11 · Quantum Information &amp; Cryptography</span>
+<h1>True Quantum Random Number Generator &amp; Statistical Tester</h1>
+<p class="lede">A Hadamard gate puts a qubit in an exact 50/50 superposition; measuring it collapses to 0 or 1 with no hidden seed behind the result. This page walks through the pipeline and lets you run it, break it with hardware noise, and repair it.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Circuit</b>n qubits, one Hadamard each, then measure. One shot gives n random bits.</li>
+<li><b>Execute</b>Run S shots and keep bits in chronological order, never from aggregated counts.</li>
+<li><b>Audit</b>Shannon entropy, chi-square (balance), Wald–Wolfowitz runs (independence).</li>
+<li><b>Debias &amp; serve</b>Von Neumann extractor, then rejection sampling for integers and hex keys.</li>
+</ol>
+
+<h2>Live lab</h2>
+<div class="card">
+<div class="grid">
+<div><label>Qubits per shot: <span class="val" id="vq">8</span></label><input id="q" type="range" min="1" max="8" value="8"></div>
+<div><label>Shots: <span class="val" id="vs">8192</span></label><input id="s" type="range" min="1000" max="16000" step="1000" value="8000"></div>
+<div><label>Readout error, 1 read as 0: <span class="val" id="vn">10%</span></label><input id="n" type="range" min="0" max="25" value="10"></div>
+</div>
+<div class="row" style="margin-top:14px"><button id="run">Run audit</button><span id="info" style="color:var(--muted);font-size:.9rem"></span></div>
+</div>
+<div class="card tablewrap"><table id="tbl"><thead><tr><th>Source</th><th>Bits</th><th>% zeros</th><th>Entropy</th><th>χ² p</th><th>Runs p</th><th>Verdict</th></tr></thead><tbody></tbody></table></div>
+<div class="hist" id="hist"></div>
+<p class="note">Verdict is PASS when entropy ≥ 0.999 and both p-values exceed 0.05. Two tests at α = 0.05 reject a perfectly good source about 10% of the time, so rerun a few times: only the noisy source should fail <em>every</em> time.</p>
+
+<h2>Use it: unbiased integers and keys</h2>
+<div class="grid">
+<div class="card"><b>Roll a die (rejection sampling)</b>
+<div class="row" style="margin-top:8px"><button id="d1" class="alt">Roll once</button><button id="d6k">Roll 6,000</button></div>
+<div class="out" id="dout">–</div><div class="bars" id="dbars"></div><div style="height:22px"></div></div>
+<div class="card"><b>Cryptographic-style hex key</b>
+<div class="row" style="margin-top:8px"><button id="k16">128-bit</button><button id="k32" class="alt">256-bit</button></div>
+<div class="out" id="kout">–</div>
+<p style="color:var(--muted);font-size:.88rem;margin:8px 0 0">Drawn from the noisy source after Von Neumann debiasing.</p></div>
+</div>
+<p class="note">Why not <code>byte % 6</code>? Because 256 = 42×6 + 4, so outcomes 0–3 come up slightly more often. Rejection sampling redraws instead.</p>
+
+<h2>Real Qiskit results (from the Python project)</h2>
+<div class="card tablewrap"><table>
+<thead><tr><th>Source (65,536 bits)</th><th>% zeros</th><th>Entropy</th><th>χ² p</th><th>Runs p</th><th>100-trial pass rate</th></tr></thead>
+<tbody>
+<tr><td>Classical PRNG</td><td>50.27</td><td>1.0000</td><td>0.172</td><td>0.969</td><td>97%</td></tr>
+<tr><td>Ideal quantum simulator</td><td>50.44</td><td>0.9999</td><td>0.026</td><td>0.240</td><td>88%</td></tr>
+<tr><td>Raw noisy QPU simulation</td><td>54.60</td><td>0.9939</td><td>≈1e-122</td><td>0.750</td><td class="fail">0%</td></tr>
+<tr><td>Noisy + Von Neumann</td><td>50.07</td><td>1.0000</td><td>0.857</td><td>0.907</td><td>90%</td></tr>
+</tbody></table></div>
+<p class="note">Von Neumann kept 24.9% of raw bits, so budget 4–5× more shots than the clean bits you need.</p>
+
+<h2>Honest limits</h2>
+<div class="card">
+<ul style="margin:0;padding-left:20px">
+<li><b>This page simulates quantum measurement.</b> A browser cannot run a quantum circuit, so bits here are drawn from the Born-rule probabilities using the browser's cryptographic random source. Likewise the Qiskit &ldquo;ideal&rdquo; run samples with a classical generator. True physical randomness needs a real QPU.</li>
+<li>Do not use keys from this page for real security.</li>
+<li>Von Neumann removes static bias only; drift or correlation between shots is not fixed.</li>
+<li>These tests are screening tools, not a certification (use NIST SP 800-22 / 90B for that).</li>
+</ul></div>
+<footer>Python source (Qiskit 2.x, qiskit-aer, SciPy) ships separately as <code>qrng_project.zip</code>.</footer>
+</main>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+function erfc(x){const z=Math.abs(x),t=1/(1+.5*z);
+const r=t*Math.exp(-z*z-1.26551223+t*(1.00002368+t*(.37409196+t*(.09678418+t*(-.18628806+t*(.27886807+t*(-1.13520398+t*(1.48851587+t*(-.82215223+t*.17087277)))))))));
+return x>=0?r:2-r}
+function rnd(){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const fmtP=p=>p<1e-6?"<1e-6":p<.001?p.toExponential(1):p.toFixed(3);
+function gen(kind,n,shots,pn){
+ const out=new Uint8Array(n*shots);
+ if(kind==="classical"){const r=mulberry(12345);for(let i=0;i<out.length;i++)out[i]=r()<.5?0:1;return out}
+ for(let i=0;i<out.length;i++){let b=rnd()<.5?0:1; // H|0> then Born-rule measurement
+  if(kind==="noisy"){if(b===1&&rnd()<pn)b=0;else if(b===0&&rnd()<.01)b=1}
+  out[i]=b}
+ return out}
+function vn(a){const o=[];for(let i=0;i+1<a.length;i+=2){if(a[i]!==a[i+1])o.push(a[i])}return Uint8Array.from(o)}
+function audit(a){
+ const n=a.length;let o=0;for(let i=0;i<n;i++)o+=a[i];const z=n-o,p1=o/n;
+ const H=(p1===0||p1===1)?0:-(p1*Math.log2(p1)+(1-p1)*Math.log2(1-p1));
+ const chi=((z-n/2)**2+(o-n/2)**2)/(n/2),pc=erfc(Math.sqrt(chi/2));
+ let R=1;for(let i=1;i<n;i++)if(a[i]!==a[i-1])R++;
+ let pr=0;if(z>0&&o>0){const mu=2*z*o/n+1,v=(mu-1)*(mu-2)/(n-1),zz=(R-mu)/Math.sqrt(v);pr=erfc(Math.abs(zz)/Math.SQRT2)}
+ return{n,fz:z/n,H,pc,pr,ok:H>=.999&&pc>.05&&pr>.05}}
+function hist(a,title,cap){
+ const B=32,c=new Array(B).fill(0);let m=Math.floor(a.length/8);
+ for(let i=0;i<m;i++){let v=0;for(let j=0;j<8;j++)v=v*2+a[i*8+j];c[v>>3]++}
+ const mx=Math.max(...c,m/B*1.3,1),W=300,Hh=130,bw=W/B;
+ let s=`<svg viewBox="0 0 ${W} ${Hh+14}" role="img" aria-label="${title} byte histogram">`;
+ c.forEach((v,i)=>{const h=v/mx*Hh;s+=`<rect x="${i*bw+.5}" y="${Hh-h}" width="${bw-1}" height="${h}" fill="var(--bar)"/>`});
+ const ey=Hh-(m/B)/mx*Hh;
+ s+=`<line x1="0" x2="${W}" y1="${ey}" y2="${ey}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="0" y="${Hh+11}" font-size="9" fill="var(--muted)">0</text><text x="${W}" y="${Hh+11}" font-size="9" text-anchor="end" fill="var(--muted)">255</text></svg>`;
+ return`<figure style="margin:0" class="card">${s}<figcaption><b>${title}</b> · ${cap}</figcaption></figure>`}
+function run(){
+ const n=+$("q").value,shots=+$("s").value,pn=+$("n").value/100;
+ const cl=gen("classical",n,shots),id=gen("ideal",n,shots),no=gen("noisy",n,shots,pn),db=vn(no);
+ const rows=[["Classical PRNG (seeded)",cl],["Ideal quantum (simulated)",id],["Raw noisy source",no],["Noisy + Von Neumann",db]];
+ $("tbl").querySelector("tbody").innerHTML=rows.map(([l,a])=>{const r=audit(a);
+  return`<tr><td>${l}</td><td>${r.n}</td><td>${(r.fz*100).toFixed(2)}</td><td>${r.H.toFixed(4)}</td><td>${fmtP(r.pc)}</td><td>${fmtP(r.pr)}</td><td class="${r.ok?"pass":"fail"}">${r.ok?"PASS":"FAIL"}</td></tr>`}).join("");
+ $("hist").innerHTML=rows.map(([l,a])=>hist(a,l,`${(audit(a).fz*100).toFixed(1)}% zeros`)).join("");
+ $("info").textContent=`${n*shots} raw bits per source · Von Neumann kept ${(100*db.length/no.length).toFixed(1)}%`}
+// API
+let pool=[],pos=0;
+function bits(k){const pn=+$("n").value/100;
+ while(pool.length-pos<k){const raw=gen("noisy",8,4096,pn),c=vn(raw);pool=Array.from(pool.slice(pos)).concat(Array.from(c));pos=0}
+ const r=pool.slice(pos,pos+k);pos+=k;return r}
+function below(span){if(span===1)return 0;const k=Math.ceil(Math.log2(span));
+ for(;;){let v=0;for(const b of bits(k))v=v*2+b;if(v<span)return v}}
+function hex(nb){let s="";for(let i=0;i<nb*2;i++){let v=0;for(const b of bits(4))v=v*2+b;s+=v.toString(16)}return s}
+function showDie(c){const mx=Math.max(...c,1);$("dbars").innerHTML=c.map((v,i)=>`<div style="height:${Math.max(v/mx*100,2)}%"><span>${i+1}${v>1?` (${v})`:""}</span></div>`).join("")}
+let tally=[0,0,0,0,0,0];showDie(tally);
+$("d1").onclick=()=>{const v=below(6)+1;tally[v-1]++;$("dout").textContent="Rolled: "+v;showDie(tally)};
+$("d6k").onclick=()=>{tally=[0,0,0,0,0,0];for(let i=0;i<6000;i++)tally[below(6)]++;
+ let chi=0;tally.forEach(v=>chi+=(v-1000)**2/1000);$("dout").textContent=`6,000 rolls, ${tally.join(", ")}`;showDie(tally)};
+$("k16").onclick=()=>{$("kout").textContent=hex(16)};
+$("k32").onclick=()=>{$("kout").textContent=hex(32)};
+[["q","vq",v=>v],["s","vs",v=>v],["n","vn",v=>v+"%"]].forEach(([i,o,f])=>$(i).oninput=()=>$(o).textContent=f($(i).value));
+$("run").onclick=run;run();
+})();
+</script>
+</body>
+</html>
